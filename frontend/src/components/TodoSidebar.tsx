@@ -8,9 +8,10 @@ type Props = {
   onAdd: (t: TaskCreate) => Promise<void>
   onDone: (id: number, actualMinutes: number) => Promise<void>
   onDelete: (id: number) => Promise<void>
+  onCollapse?: () => void
 }
 
-export default function TodoSidebar({ tasks, onAdd, onDone, onDelete }: Props) {
+export default function TodoSidebar({ tasks, onAdd, onDone, onDelete, onCollapse }: Props) {
   const { t } = useI18n()
   const [adding, setAdding] = useState(false)
   const [title, setTitle] = useState('')
@@ -45,12 +46,34 @@ export default function TodoSidebar({ tasks, onAdd, onDone, onDelete }: Props) {
 
   return (
     <aside className="card stack" aria-label={t('todo.title')}>
-      <div className="card-title">
+
+      <div className="card-title flex flex-wrap items-center justify-between gap-2">
         <span>{t('todo.title')}</span>
-        <button className="btn btn-primary btn-sm" onClick={() => setAdding((v) => !v)} aria-expanded={adding}>
-          + {t('todo.quickAdd')}
-        </button>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => setAdding((v) => !v)}
+            aria-expanded={adding}
+          >
+            + {t('todo.quickAdd')}
+          </button>
+
+          {onCollapse && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={onCollapse}
+              aria-label="Hide to-do list"
+              title="Hide to-do list"
+            >
+              ◀
+            </button>
+          )}
+        </div>
       </div>
+
 
       {adding && (
         <form className="stack gap-3 rounded-lg border p-3" style={{ borderColor: 'var(--color-border)' }} onSubmit={submit}>

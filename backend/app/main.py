@@ -1,17 +1,23 @@
 from contextlib import asynccontextmanager
+from app.models import User
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
+from datetime import datetime, timedelta, timezone
+from sqlalchemy import delete
 from app import models  # noqa: F401  (registers tables)
 from app.api import auth, chat, dashboard, documents, planning, tasks, library, quiz, conversations, summaries
 from app.core.config import settings
-from app.db.session import Base, engine
+from app.db.session import Base, engine, SessionLocal
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+        db.execute(delete(User).where(User.email_verified.is_(False), User.created_at < cutoff))
+        db.commit()
     yield
 
 

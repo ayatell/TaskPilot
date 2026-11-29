@@ -1,4 +1,3 @@
-
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -20,29 +19,19 @@ def generate(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    # Validate the requested number of questions.
-    if not 1 <= data.count <= 20:
-        raise HTTPException(
-            status_code=422,
-            detail="The number of questions must be between 1 and 20.",
-        )
+    topic = (data.topic or "").strip()
+    context = ""
 
-    # Build the context from the user's own tasks or documents.
     if data.from_tasks:
         tasks = db.scalars(
             select(Task)
-            .where(
-                Task.user_id == user.id,
-                Task.status != "done",
-            )
+            .where(Task.user_id == user.id, Task.status != "done")
             .order_by(Task.due_date)
             .limit(20)
         ).all()
 
         context = "\n".join(
-            f"- {task.title} "
-            f"({task.subject or 'general'}) "
-            f"{task.description or ''}"
+            f"- {task.title} ({task.subject or 'general'}) {task.description or ''}"
             for task in tasks
         )
 
@@ -52,12 +41,14 @@ def generate(
                 detail="Add tasks to your to-do list first.",
             )
 
-    else:
-        context = rag.sample(
-            db,
-            user.id,
-            data.document_ids,
+    elif topic:
+        # only the chunks closest to the requested topic (may be empty: general knowledge)
+        context = rag.retrieve(
+            db, user.id, topic, k=12, document_ids=data.document_ids
         )
+
+    else:
+        context = rag.sample(db, user.id, data.document_ids)
 
         if not context:
             raise HTTPException(
@@ -65,12 +56,12 @@ def generate(
                 detail="Upload a document first.",
             )
 
-    # Generate the quiz using the LLM.
     try:
         raw = llm.ask_quiz(
             context,
             user.lang or "fr",
             data.count,
+            topic or None,
         )
 
     except llm.LLMUnavailable as exc:
@@ -79,7 +70,6 @@ def generate(
             detail=f"The assistant is temporarily unavailable: {exc}",
         ) from exc
 
-    # Validate the LLM response.
     if not isinstance(raw, dict):
         raise HTTPException(
             status_code=502,
@@ -98,14 +88,10 @@ def generate(
 
     for question in raw_questions:
         try:
-            validated_question = QuizQuestion.model_validate(question)
-            questions.append(validated_question)
-
+            questions.append(QuizQuestion.model_validate(question))
         except ValidationError:
-            # Ignore malformed questions.
-            continue
+            continue  # ignore malformed questions
 
-    # Ensure that enough valid questions were generated.
     if len(questions) < data.count:
         raise HTTPException(
             status_code=502,
@@ -116,12 +102,7 @@ def generate(
             ),
         )
 
-    # Return exactly the requested number of questions.
-    questions = questions[:data.count]
-
+    questions = questions[: data.count]
     title = str(raw.get("title") or "Quiz").strip()[:200]
 
-    return QuizOut(
-        title=title or "Quiz",
-        questions=questions,
-    )
+    return QuizOut(title=title or "Quiz", questions=questions)

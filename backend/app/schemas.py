@@ -128,8 +128,10 @@ class PlanOut(BaseModel):
 class DocumentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
+    conversation_id: int | None = None
     filename: str
     created_at: datetime
+
 
 class SavedItemCreate(BaseModel):
     kind: Literal["quiz", "summary"]
@@ -150,6 +152,7 @@ class QuizRequest(BaseModel):
     document_ids: list[int] | None = Field(default=None, max_length=50)
     count: int = Field(default=5, ge=3, le=50)
     from_tasks: bool = False
+    topic: str | None = Field(default=None, max_length=300)
 
 
 class QuizQuestion(BaseModel):
@@ -226,7 +229,16 @@ class MessageCreate(BaseModel):
 
 class SummaryRequest(BaseModel):
     document_ids: list[int] | None = Field(default=None, max_length=50)
+    topic: str | None = Field(default=None, max_length=500)
 
 class SummaryOut(BaseModel):
     title: str
     content: str
+
+class VerifyEmail(BaseModel):
+    email: EmailStr
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class ResendCode(BaseModel):
+    email: EmailStr

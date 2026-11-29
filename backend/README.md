@@ -101,7 +101,7 @@ The database schema is defined in [backend/app/models.py](file:///c:/Users/PRIME
 The LLM module provides a structured, fail-safe communication pipeline between students and Large Language Models.
 
 ### Provider Flexibility
-- **Groq API (Cloud / Fast Inference)**: Recommended for prototyping using `llama-3.3-70b-versatile`.
+- **Groq API (Cloud / Fast Inference)**: Recommended for prototyping using `openai/gpt-oss-120b` (or `openai/gpt-oss-20b`).
 - **Ollama (Local / Private)**: Seamlessly compatible with local instances (e.g. `qwen2.5:3b`, `llama-3.2-3b`) by changing `LLM_BASE_URL` to `http://localhost:11434/v1`.
 
 ### Prompt Compilation & Context Augmentation
@@ -216,7 +216,7 @@ Fill in the values in `backend/.env`:
 DATABASE_URL=postgresql+psycopg://taskpilot:mypassword123@localhost:5432/taskpilot
 JWT_SECRET=your_generated_jwt_secret_here
 LLM_BASE_URL=https://api.groq.com/openai/v1
-LLM_MODEL=llama-3.3-70b-versatile
+LLM_MODEL=openai/gpt-oss-120b
 LLM_API_KEY=gsk_your_groq_api_key_here
 CORS_ORIGINS=http://localhost:5173
 ```

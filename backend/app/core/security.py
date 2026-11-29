@@ -17,15 +17,24 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
 
 
-def create_token(user_id: int, minutes: int, purpose: str) -> str:
+def create_token(user_id: int, minutes: int, purpose: str, extra: dict | None = None) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub": str(user_id),
         "purpose": purpose,
         "iat": now,
         "exp": now + timedelta(minutes=minutes),
+        **(extra or {}),
     }
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+
+
+def decode_claims(token: str, purpose: str) -> dict | None:
+    try:
+        data = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+        return data if data.get("purpose") == purpose else None
+    except jwt.PyJWTError:
+        return None
 
 
 def decode_token(token: str, purpose: str) -> int | None:

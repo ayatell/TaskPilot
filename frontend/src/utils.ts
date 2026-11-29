@@ -26,3 +26,5 @@ export const fmtTime = (minutesFromMidnight: number) => {
 }
 
 export const fmtHours = (minutes: number) => `${(minutes / 60).toFixed(1)}h`
+
+export const isValidEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.trim())

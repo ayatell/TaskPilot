@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { api, ApiError, errorMessage } from '../api'
 import { useI18n, type Lang } from '../i18n'
 import { useTheme } from '../theme'
+import VerifyEmail from '../components/VerifyEmail'
+import { isValidEmail } from '../utils'
 
 function strength(p: string): 0 | 1 | 2 {
   let score = 0
@@ -23,6 +25,7 @@ export default function Signup({ onSuccess, onSwitch }: { onSuccess: () => void;
   const [show, setShow] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<string | null>(null)
 
   const mismatch = confirm.length > 0 && password !== confirm
   const level = strength(password)
@@ -34,13 +37,16 @@ export default function Signup({ onSuccess, onSwitch }: { onSuccess: () => void;
       setError(t('auth.mismatch'))
       return
     }
+    if (!isValidEmail(email)) {
+      setError(t('auth.invalidEmail'))
+      return
+    }
     setBusy(true)
     setError('')
     try {
       await api.register(email.trim(), password, accountLang)
-      await api.login(email.trim(), password) // auto-login
       setLang(accountLang)
-      onSuccess()
+      setPending(email.trim().toLowerCase())   // no auto-login: the code comes first
     } catch (err) {
       // 409 = email already registered; 422 = validation error from the backend
       setError(err instanceof ApiError && err.status === 409 ? err.message : errorMessage(err))
@@ -48,6 +54,8 @@ export default function Signup({ onSuccess, onSwitch }: { onSuccess: () => void;
       setBusy(false)
     }
   }
+
+  if (pending) return <VerifyEmail email={pending} onSuccess={onSuccess} onBack={() => setPending(null)} />
 
   return (
     <div className="auth-wrap">
