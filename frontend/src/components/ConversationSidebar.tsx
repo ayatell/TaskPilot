@@ -1,4 +1,3 @@
-
 import type { Conversation } from '../types'
 
 type Props = {
