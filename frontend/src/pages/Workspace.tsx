@@ -45,6 +45,9 @@ export default function Workspace({
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
 
+  const [showConversations, setShowConversations] = useState(true)
+  const [showTodo, setShowTodo] = useState(true)
+
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [activeConversationId, setActiveConversationId] =
     useState<number | null>(null)
@@ -73,28 +76,34 @@ export default function Workspace({
   }, [])
 
   useEffect(() => {
-    let cancelled = false
+  let cancelled = false
 
-    const load = async () => {
-      try {
-        const data = await api.tasks()
-
-        if (!cancelled) {
-          setTasks(data)
-        }
-      } catch (e) {
-        if (!cancelled) {
-          setError(errorMessage(e))
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false)
-        }
-      }
+  const load = async () => {
+    try {
+      const data = await api.tasks()
+      if (!cancelled) setTasks(data)
+    } catch (e) {
+      if (!cancelled) setError(errorMessage(e))
+    } finally {
+      if (!cancelled) setLoading(false)
     }
+  }
 
-    void load()
+  void load()
+  return () => { cancelled = true }
+}, [])
 
+  useEffect(() => {
+  let cancelled = false
+  api
+    .getSavedPlan()
+    .then((plan) => {
+      if (!cancelled) {
+        setBlocks(plan.blocks)
+        setWarnings(plan.warnings)
+      }
+    })
+    .catch(() => { /* no saved plan yet */ })
     return () => {
       cancelled = true
     }
@@ -226,6 +235,9 @@ export default function Workspace({
 
       setBlocks(plan.blocks)
       setWarnings(plan.warnings)
+      
+  
+    
     } catch (e) {
       setError(errorMessage(e))
     } finally {
@@ -270,12 +282,13 @@ export default function Workspace({
       )
     })
 
-  const removeBlock = (block: Block) => {
-    setBlocks((current) =>
-      current.filter((item) => item !== block),
-    )
-  }
-
+ const removeBlock = (block: Block) => {
+  const next = blocks.filter((item) => item !== block)
+  setBlocks(next)
+  void api
+    .savePlan({ blocks: next, unscheduled: [], warnings })
+    .catch((e) => setError(errorMessage(e)))
+}
   // ---------------------------------------------
   // NAVIGATION
   // ---------------------------------------------
@@ -283,6 +296,10 @@ export default function Workspace({
   const openSummaries = useCallback(() => {
     setTab('summaries')
   }, [])
+
+  const openQuiz = useCallback(() => {
+  setTab('quiz')
+}, [])
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'chat', label: `💬 ${t('nav.chat')}` },
@@ -342,28 +359,38 @@ export default function Workspace({
       {tab === 'chat' && (
         <div className="flex-1">
           <div className="mx-auto flex h-full w-full max-w-7xl flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row">
-            <div
-              className="w-full shrink-0 rounded-xl border p-3 lg:w-72"
-              style={{
-                borderColor: 'var(--color-border)',
-                backgroundColor: 'var(--color-card)',
-              }}
-            >
-              {conversationsLoading ? (
-                <p className="py-4 text-center text-sm opacity-60">
-                  Loading conversations...
-                </p>
-              ) : (
-                <ConversationSidebar
-                  conversations={conversations}
-                  activeId={activeConversationId}
-                  onSelect={openConversation}
-                  onCreate={createNewConversation}
-                  onDelete={deleteConversation}
-                  onRename={renameConversation}
-                />
-              )}
-            </div>
+{showConversations ? (
+  <div
+    className="w-full shrink-0 rounded-xl border p-3 lg:w-72"
+    style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-card)' }}
+  >
+    {conversationsLoading ? (
+      <p className="py-4 text-center text-sm opacity-60">Loading conversations...</p>
+    ) : (
+      <ConversationSidebar
+        conversations={conversations}
+        activeId={activeConversationId}
+        onSelect={openConversation}
+        onCreate={createNewConversation}
+        onDelete={deleteConversation}
+        onRename={renameConversation}
+        onCollapse={() => setShowConversations(false)}
+      />
+    )}
+  </div>
+) : (
+  <div className="shrink-0">
+    <button
+      type="button"
+      className="btn btn-outline btn-sm"
+      onClick={() => setShowConversations(true)}
+      aria-label="Show conversations"
+      title="Show conversations"
+    >
+      ▶ 💬
+    </button>
+  </div>
+)}
 
             <main className="min-w-0 flex-1">
               <ChatScreen
@@ -372,6 +399,7 @@ export default function Workspace({
                 onConversationCreated={handleConversationCreated}
                 onConfirm={confirmTasks}
                 onOpenSummaries={openSummaries}
+                onOpenQuiz={openQuiz}
               />
             </main>
           </div>
@@ -386,13 +414,30 @@ export default function Workspace({
             </div>
           </div>
         ) : (
-          <main className="mx-auto grid w-full max-w-7xl flex-1 gap-4 px-4 py-6 sm:px-6 lg:grid-cols-[20rem_1fr]">
-            <TodoSidebar
-              tasks={tasks}
-              onAdd={addTask}
-              onDone={markDone}
-              onDelete={removeTask}
-            />
+         <main
+  className={`mx-auto grid w-full min-w-0 max-w-7xl flex-1 gap-4 px-4 py-6 sm:px-6 ${
+    showTodo ? 'lg:grid-cols-[20rem_minmax(0,1fr)]' : 'grid-cols-1'
+  }`}
+>
+  {showTodo ? (
+    <TodoSidebar
+      tasks={tasks}
+      onAdd={addTask}
+      onDone={markDone}
+      onDelete={removeTask}
+      onCollapse={() => setShowTodo(false)}
+    />
+  ) : (
+    <div>
+      <button
+        type="button"
+        className="btn btn-outline btn-sm"
+        onClick={() => setShowTodo(true)}
+      >
+        ✅ Show to-do list
+      </button>
+    </div>
+  )}
 
             <CalendarView
               blocks={blocks}

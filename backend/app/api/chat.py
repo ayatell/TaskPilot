@@ -135,19 +135,12 @@ def chat(
         # -------------------------------------------------
 
         if data.broad:
-            context = rag.sample(
-                db,
-                user.id,
-                data.document_ids,
-            )
+                    context = rag.sample(db, user.id, data.document_ids, conversation_id=conv.id)
         else:
             context = rag.retrieve(
-                db,
-                user.id,
-                data.message,
-                document_ids=data.document_ids,
-            )
-
+            db, user.id, data.message,
+            document_ids=data.document_ids, conversation_id=conv.id,
+        )
         # -------------------------------------------------
         # 6. Generate assistant response
         # -------------------------------------------------

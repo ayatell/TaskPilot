@@ -22,7 +22,7 @@ export default function CalendarView({ blocks, tasks, warnings, hours, busy, onH
   const prioOf = (id: number) => tasks.find((x) => x.id === id)?.priority ?? 2
 
   return (
-    <section className="stack" aria-label={t('cal.title')}>
+    <section className="stack min-w-0 w-full" aria-label={t('cal.title')}>
       <div className="card row justify-between">
         <h2>{t('cal.title')}</h2>
         <div className="row gap-2">
@@ -46,7 +46,7 @@ export default function CalendarView({ blocks, tasks, warnings, hours, busy, onH
         </div>
       )}
 
-      <div className="scroll-thin grid auto-cols-[minmax(10rem,1fr)] grid-flow-col gap-3 overflow-x-auto pb-2">
+      <div className="scroll-thin grid min-w-0 w-full auto-cols-[minmax(10rem,1fr)] grid-flow-col gap-3 overflow-x-auto pb-2">
         {days.map((d) => {
           const key = iso(d)
           const dayBlocks = blocks.filter((b) => b.day === key)

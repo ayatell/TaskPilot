@@ -80,11 +80,14 @@ def _split(text: str) -> list[str]:
 
 
 # ---------- ingestion ----------
-def ingest(db: Session, user_id: int, filename: str, data: bytes) -> Document:
-    # limit checked first: no need to read or embed a file we will refuse
-    count = db.scalar(select(func.count()).select_from(Document).where(Document.user_id == user_id)) or 0
+def ingest(db: Session, user_id: int, conversation_id: int, filename: str, data: bytes) -> Document:
+    count = db.scalar(
+        select(func.count()).select_from(Document).where(
+            Document.user_id == user_id, Document.conversation_id == conversation_id
+        )
+    ) or 0
     if count >= MAX_DOCUMENTS:
-        raise DocumentLimitError(f"Maximum {MAX_DOCUMENTS} documents. Supprime-en un pour en ajouter un autre.")
+        raise DocumentLimitError(f"Maximum {MAX_DOCUMENTS} documents per conversation. Remove one to add another.")
 
     text = _extract_text(filename, data)
     pieces = _split(text)
@@ -92,7 +95,7 @@ def ingest(db: Session, user_id: int, filename: str, data: bytes) -> Document:
         raise DocumentReadError("Document vide")
 
     try:
-        doc = Document(user_id=user_id, filename=_clean(filename)[:255])
+        doc = Document(user_id=user_id, conversation_id=conversation_id, filename=_clean(filename)[:255])
         db.add(doc)
         db.flush()                          # obtient doc.id sans valider
 
@@ -110,16 +113,22 @@ def ingest(db: Session, user_id: int, filename: str, data: bytes) -> Document:
 
 
 # ---------- retrieval ----------
-def _scoped(user_id: int, document_ids: list[int] | None):
+def _scoped(user_id: int, document_ids: list[int] | None, conversation_id: int | None = None):
     q = select(Chunk).where(Chunk.user_id == user_id)      # isolation: always filtered by user
+    if conversation_id is not None:
+        q = q.where(Chunk.document_id.in_(
+            select(Document.id).where(
+                Document.conversation_id == conversation_id, Document.user_id == user_id
+            )
+        ))
     if document_ids:
         q = q.where(Chunk.document_id.in_(document_ids))
     return q
 
 
 def retrieve(db: Session, user_id: int, query: str, k: int = 6,
-             document_ids: list[int] | None = None) -> str:
-    chunks = db.scalars(_scoped(user_id, document_ids)).all()
+             document_ids: list[int] | None = None, conversation_id: int | None = None) -> str:
+    chunks = db.scalars(_scoped(user_id, document_ids, conversation_id)).all()
     if not chunks:
         return ""                           # no documents: don't even load the model
     q = embed([query])[0]
@@ -127,10 +136,11 @@ def retrieve(db: Session, user_id: int, query: str, k: int = 6,
     return "\n---\n".join(c.content for c in scored[:k])
 
 
-def sample(db: Session, user_id: int, document_ids: list[int] | None = None, k: int = 16) -> str:
-    """Evenly spaced chunks from EACH selected document, so every PDF is represented."""
+def sample(db: Session, user_id: int, document_ids: list[int] | None = None, k: int = 16,
+           conversation_id: int | None = None) -> str:
     chunks = db.scalars(
-        _scoped(user_id, document_ids).options(defer(Chunk.embedding)).order_by(Chunk.document_id, Chunk.id)
+        _scoped(user_id, document_ids, conversation_id)
+        .options(defer(Chunk.embedding)).order_by(Chunk.document_id, Chunk.id)
     ).all()
     if not chunks:
         return ""

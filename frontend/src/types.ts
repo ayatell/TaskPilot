@@ -41,7 +41,7 @@ export type ChatResponse = {
   ranking: RankedTask[] | null
 }
 
-export type DocumentOut = { id: number; filename: string; created_at: string }
+export type DocumentOut = { id: number; conversation_id: number | null; filename: string; created_at: string }
 
 export type SavedItem = {
   id: number

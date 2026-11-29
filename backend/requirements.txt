@@ -11,3 +11,5 @@ python-multipart>=0.0.9
 httpx>=0.27.0
 pypdf>=4.1.0
 pytest>=8.1.1
+email-validator>=2.1.0
+disposable-email-domains>=0.0.100

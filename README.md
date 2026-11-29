@@ -79,7 +79,7 @@ graph TD
 | **ORM & Database** | **SQLAlchemy 2.0** (`Mapped[...]`) + **PostgreSQL** | Typed declarative models, relation cascades, native array and JSON column support. |
 | **Data Validation** | **Pydantic v2** & `pydantic-settings` | Schema enforcement for API contracts, JSON serialization, and environment configuration. |
 | **Authentication** | **PyJWT** (HS256) + **Passlib / bcrypt** | Stateless bearer token authentication, secure password hashing with salt, purpose-claim tokens. |
-| **LLM Inference** | **Groq API** (`openai/gpt-oss-120b`, `llama-3.3-70b-versatile`) / **Ollama** (`qwen2.5:3b`) | OpenAI-compatible endpoint with low latency and strict `json_object` response format enforcement. |
+| **LLM Inference** | **Groq API** (`openai/gpt-oss-120b`, `openai/gpt-oss-20b`) / **Ollama** (`qwen2.5:3b`) | OpenAI-compatible endpoint with low latency and strict `json_object` response format enforcement. |
 | **Vector Embeddings** | `paraphrase-multilingual-MiniLM-L12-v2` | 384-dimensional multilingual sentence embeddings for French/English semantic retrieval. |
 | **Document Processing** | `pypdf` | Automated PDF page extraction and text chunking with sliding overlap. |
 | **Frontend Framework** | **React 18 + TypeScript + Vite** | High-performance Single Page Application (SPA), typed components, and hot module replacement (HMR). |

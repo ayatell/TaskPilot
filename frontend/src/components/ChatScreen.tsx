@@ -17,6 +17,8 @@ import type {
   QuizQuestion,
 } from '../types'
 
+import MarkdownRenderer from './MarkdownRenderer'
+
 import QuizPlayer from './QuizPlayer'
 
 const MAX_BYTES = 10 * 1024 * 1024
@@ -24,7 +26,13 @@ const MIN_QUIZ_COUNT = 3
 const MAX_QUIZ_COUNT = 50 // must match QuizRequest (le=50) in schemas.py
 
 // "summary", "summarize", "résumé", "résume", "synthèse"...
-const SUMMARY_INTENT = /summar|r[ée]sum|synth[èe]se/i
+
+const SUMMARY_INTENT =
+  /^(?:(?:please|can you|could you|peux-tu|svp)\s+)*(?:summari[sz]e\b|(?:create|generate|make|write|give me|prepare)\s+(?:(?:me|a|the|short|detailed)\s+)*summary\b|r[ée]sume(?:r)?\b|(?:fais|g[ée]n[èe]re|cr[ée]e|donne-moi|pr[ée]pare)\s+(?:un|une|le|la)\s+(?:r[ée]sum[ée]|synth[èe]se)\b)/i
+
+// "quiz me", "generate a 5-question quiz", "fais-moi un quiz"...
+const QUIZ_INTENT =
+  /^(?:(?:please|can you|could you|peux-tu|svp)\s+)*(?:quiz\s+me\b|(?:create|generate|make|write|give me|prepare)\s+(?:(?:me|a|an|the|short|quick|\d+(?:-question)?|questions?)\s+)*quiz(?:zes)?\b|(?:fais|g[ée]n[èe]re|cr[ée]e|donne|pr[ée]pare)(?:-moi)?\s+(?:(?:un|une|le|la|\d+)\s+)*quiz\b)/i
 
 type Kind = 'quiz' | 'summary'
 
@@ -41,6 +49,7 @@ type Msg = {
     questions: QuizQuestion[]
   }
   openSummaries?: boolean
+  openQuiz?: boolean
 }
 
 type Props = {
@@ -48,6 +57,7 @@ type Props = {
   onConversationCreated: (id: number) => void
   onConfirm: (tasks: TaskCreate[]) => Promise<void>
   onOpenSummaries: () => void
+  onOpenQuiz: () => void
 }
 
 type StoredMetadata = {
@@ -61,6 +71,7 @@ type StoredMetadata = {
     questions: QuizQuestion[]
   }
   open_summaries?: boolean
+  open_quiz?: boolean
 }
 
 function convertMessage(message: ConversationMessage): Msg {
@@ -76,6 +87,7 @@ function convertMessage(message: ConversationMessage): Msg {
     ranking: metadata.ranking ?? null,
     quiz: metadata.quiz,
     openSummaries: metadata.open_summaries === true,
+    openQuiz: metadata.open_quiz === true,
   }
 }
 
@@ -84,6 +96,7 @@ export default function ChatScreen({
   onConversationCreated,
   onConfirm,
   onOpenSummaries,
+  onOpenQuiz,
 }: Props) {
   const { t } = useI18n()
 
@@ -117,26 +130,34 @@ export default function ChatScreen({
   }, [activeConversationId])
 
   // Load the user's documents.
-  useEffect(() => {
-    let cancelled = false
+useEffect(() => {
+  let cancelled = false
 
-    void (async () => {
-      try {
-        const documents = await api.documents()
+  if (activeConversationId === null) {
+    setDocs([])
+    return
+  }
 
-        if (!cancelled) {
-          setDocs(documents)
-        }
-      } catch {
-        // Chat can still work without documents.
-      }
-    })()
-
-    return () => {
-      cancelled = true
+  void (async () => {
+    try {
+      const fetched = await api.documents(activeConversationId)
+      if (cancelled) return
+      setDocs((prev) => {
+        const ids = new Set(fetched.map((d) => d.id))
+        return [
+          ...fetched,
+          ...prev.filter((d) => d.conversation_id === activeConversationId && !ids.has(d.id)),
+        ]
+      })
+    } catch {
+      // chat still works without documents
     }
-  }, [])
+  })()
 
+  return () => {
+    cancelled = true
+  }
+}, [activeConversationId])
   // Load messages whenever the selected conversation changes.
   useEffect(() => {
     setError('')
@@ -300,89 +321,114 @@ export default function ChatScreen({
   }
 
   // Generate and save a quiz.
-  const startQuiz = async () => {
-    if (busy) return
+ // Generate a quiz, save it to the Library and point to the Quiz room.
+// userText is set when the quiz was requested by typing a prompt.
+const startQuiz = async (userText?: string) => {
+  if (busy) return
 
-    if (docs.length === 0) {
-      setError(t('start.needDoc'))
-      return
+  if (docs.length === 0 && !userText) {
+    setError(t('start.needDoc'))
+    return
+  }
+
+  const typedCount = userText
+    ? Number(userText.match(/(\d{1,2})[\s-]*(?:questions?|qcm)/i)?.[1])
+    : NaN
+  const requested = Number.isFinite(typedCount) ? typedCount : quizCount
+  const questionCount = Math.min(
+    MAX_QUIZ_COUNT,
+    Math.max(MIN_QUIZ_COUNT, Math.round(requested) || MIN_QUIZ_COUNT),
+  )
+
+  setQuizCount(questionCount)
+  setShowQuizSetup(false)
+  setBusy(true)
+  setError('')
+  setInfo('')
+
+  const currentRequestId = requestId.current
+  let conversationId = activeConversationRef.current
+  let stage = 'conversation creation'
+  const promptText = userText ?? t('chat.quizPrompt')
+
+  setMsgs((all) => [...all, { id: -nextId.current++, role: 'user', text: promptText }])
+
+  const userLeft = () =>
+    requestId.current !== currentRequestId ||
+    activeConversationRef.current !== conversationId
+
+  try {
+    if (conversationId === null) {
+      const conversation = await api.createConversation()
+      conversationId = conversation.id
+      createdConversationId.current = conversationId
+      activeConversationRef.current = conversationId
+      onConversationCreated(conversationId)
     }
 
-    const questionCount = Math.min(
-      MAX_QUIZ_COUNT,
-      Math.max(MIN_QUIZ_COUNT, Math.round(quizCount)),
-    )
+    stage = 'saving your message'
+    try {
+      await api.createConversationMessage(
+        conversationId,
+        promptText.slice(0, 4000),
+        undefined,
+        'user',
+      )
+    } catch (err) {
+      console.warn('[quiz] user message not stored', err)
+    }
 
-    setQuizCount(questionCount)
-    setShowQuizSetup(false)
+    stage = 'quiz generation'
+    const quiz = await api.generateQuiz(questionCount, {
+      documentIds: docs.map((d) => d.id),
+      topic: userText,
+    })
 
-    setBusy(true)
-    setError('')
-    setInfo('')
+    stage = 'saving quiz to the Library'
+    await api.saveItem('quiz', quiz.title.slice(0, 200), JSON.stringify(quiz))
 
-    const targetConversationId = activeConversationRef.current
-    const currentRequestId = requestId.current
-    const promptId = -nextId.current++
-
-    setMsgs((all) => [
-      ...all,
-      {
-        id: promptId,
-        role: 'user',
-        text: t('chat.quizPrompt'),
-      },
-    ])
+    stage = 'saving confirmation message'
+    const confirmation = t('quiz.inRoom', { title: quiz.title })
+    let confirmationMsg: Msg
 
     try {
-      const quiz = await api.generateQuiz(questionCount)
-
-      if (
-        requestId.current !== currentRequestId ||
-        activeConversationRef.current !== targetConversationId
-      ) {
-        return
-      }
-
-      await api.saveItem('quiz', quiz.title.slice(0, 200), JSON.stringify(quiz))
-
-      if (
-        requestId.current !== currentRequestId ||
-        activeConversationRef.current !== targetConversationId
-      ) {
-        return
-      }
-
-      setMsgs((all) => [
-        ...all,
-        {
-          id: nextId.current++,
-          role: 'assistant',
-          text: t('quiz.ready'),
-          quiz,
-        },
-      ])
-
-      setInfo(t('lib.saved'))
-      window.setTimeout(() => setInfo(''), 3000)
+      const saved = await api.createConversationMessage(
+        conversationId,
+        confirmation,
+        { open_quiz: true },
+      )
+      confirmationMsg = { ...convertMessage(saved), role: 'assistant', openQuiz: true }
     } catch (err) {
-      if (requestId.current === currentRequestId) {
-        setError(errorMessage(err))
+      confirmationMsg = {
+        id: nextId.current++,
+        role: 'assistant',
+        text: confirmation,
+        openQuiz: true,
+      }
+      setError(
+        `The quiz was saved, but its confirmation could not be stored: ${errorMessage(err)}`,
+      )
+    }
 
-        setMsgs((all) => all.filter((item) => item.id !== promptId))
-      }
-    } finally {
-      if (requestId.current === currentRequestId) {
-        setBusy(false)
-      }
+    if (userLeft()) return
+
+    setMsgs((all) => [...all, confirmationMsg])
+    setInfo(t('lib.saved'))
+  } catch (err) {
+    setError(`Error during ${stage}: ${errorMessage(err)}`)
+  } finally {
+    if (requestId.current === currentRequestId) {
+      setBusy(false)
     }
   }
+}
 
   // Generate and save a summary, then persist its confirmation.
   // userText is set when the summary was requested by typing a prompt.
   const startSummary = async (userText?: string) => {
     if (busy) return
 
-    if (docs.length === 0) {
+    if (docs.length === 0 && !userText) {
       setError(t('start.needDoc'))
       return
     }
@@ -395,8 +441,7 @@ export default function ChatScreen({
     let conversationId = activeConversationRef.current
     let stage = 'conversation creation'
 
-    const confirmation =
-      'The summary is now present in the summary room, go check and good luck !'
+
 
     // Show the typed prompt right away.
     if (userText) {
@@ -452,13 +497,16 @@ export default function ChatScreen({
 
       // 2. Generate the summary.
       stage = 'summary generation'
-      const summary = await api.generateSummary(docs.map((d) => d.id))
+      const summary = await api.generateSummary(docs.map((d) => d.id), userText)
       console.info('[summary] generated', summary.title)
 
       // 3. Save it in the Library.
       stage = 'saving summary to the Library'
       await api.saveItem('summary', summary.title.slice(0, 200), summary.content)
       console.info('[summary] saved in library')
+
+      const confirmation =
+        `Your ${summary.title} summary is ready and saved in the Summary room and Library. Good luck!`
 
       // 4. Persist the confirmation message.
       stage = 'saving confirmation message'
@@ -505,13 +553,22 @@ export default function ChatScreen({
     }
   }
 
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const message = text.trim()
-    if (!message) return
 
-    // Same flow as the "A summary" button, but only if there is a document.
-    if (SUMMARY_INTENT.test(message) && docs.length > 0) {
+    const message = text.trim()
+
+    if (!message || busy) return
+
+    if (QUIZ_INTENT.test(message)) {
+  setText('')
+  void startQuiz(message)
+  return
+}
+
+    if (SUMMARY_INTENT.test(message)) {
+      
       setText('')
       void startSummary(message)
       return
@@ -519,6 +576,7 @@ export default function ChatScreen({
 
     void sendMessage(message)
   }
+
 
   // Open the quiz setup screen or start another action.
   const start = (kind: Kind | 'todo') => {
@@ -575,29 +633,52 @@ export default function ChatScreen({
 
   // Upload a document.
   const onFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
+  const file = event.target.files?.[0]
+  event.target.value = ''
 
-    if (!file) return
+  if (!file) return
 
-    if (file.size > MAX_BYTES) {
-      setError(t('chat.tooBig'))
-      return
-    }
-
-    setUploading(true)
-    setError('')
-
-    try {
-      const document = await api.uploadDocument(file)
-
-      setDocs((all) => [document, ...all])
-    } catch (err) {
-      setError(errorMessage(err))
-    } finally {
-      setUploading(false)
-    }
+  if (file.size > MAX_BYTES) {
+    setError(t('chat.tooBig'))
+    return
   }
+
+  setUploading(true)
+  setError('')
+
+  try {
+    let conversationId = activeConversationRef.current
+
+    if (conversationId === null) {
+      const conversation = await api.createConversation()
+      conversationId = conversation.id
+      createdConversationId.current = conversationId
+      activeConversationRef.current = conversationId
+      onConversationCreated(conversationId)
+    }
+
+    const document = await api.uploadDocument(file, conversationId)
+
+    if (activeConversationRef.current === conversationId) {
+      setDocs((all) => [document, ...all])
+    }
+  } catch (err) {
+    setError(errorMessage(err))
+  } finally {
+    setUploading(false)
+  }
+}
+
+const removeDoc = async (doc: DocumentOut) => {
+  if (!window.confirm(`Remove "${doc.filename}" from this conversation?`)) return
+
+  try {
+    await api.deleteDocument(doc.id)
+    setDocs((all) => all.filter((d) => d.id !== doc.id))
+  } catch (err) {
+    setError(errorMessage(err))
+  }
+}
 
   // Uploaded document labels.
   const docChips = (docs.length > 0 || uploading) && (
@@ -611,15 +692,24 @@ export default function ChatScreen({
         </span>
       )}
 
-      {docs.slice(0, 4).map((document) => (
-        <span
-          key={document.id}
-          className="badge badge-primary max-w-48 truncate"
-          title={document.filename}
-        >
-          📄 {document.filename}
-        </span>
-      ))}
+      {docs.map((document) => (
+  <span
+    key={document.id}
+    className="badge badge-primary max-w-56 gap-1"
+    title={document.filename}
+  >
+    <span className="truncate">📄 {document.filename}</span>
+    <button
+      type="button"
+      className="shrink-0 cursor-pointer font-bold"
+      aria-label={`Remove ${document.filename}`}
+      title="Remove from this conversation"
+      onClick={() => void removeDoc(document)}
+    >
+      ✕
+    </button>
+  </span>
+))}
 
       {docs.length > 4 && <span className="badge">+{docs.length - 4}</span>}
     </div>
@@ -717,6 +807,7 @@ export default function ChatScreen({
             Number of questions
           </label>
 
+
           <input
             id="quiz-count"
             type="number"
@@ -724,24 +815,32 @@ export default function ChatScreen({
             min={MIN_QUIZ_COUNT}
             max={MAX_QUIZ_COUNT}
             step={1}
-            value={quizCount}
+            value={quizCount || ''}
             disabled={busy}
             onChange={(event) => {
-              const value = Number(event.target.value)
+              const value = event.target.value
 
-              if (!Number.isFinite(value)) {
-                setQuizCount(MIN_QUIZ_COUNT)
+              if (value === '') {
+                setQuizCount(0)
                 return
               }
 
-              setQuizCount(
+              const number = Number(value)
+
+              if (Number.isFinite(number)) {
+                setQuizCount(Math.round(number))
+              }
+            }}
+            onBlur={() => {
+              setQuizCount((current) =>
                 Math.min(
                   MAX_QUIZ_COUNT,
-                  Math.max(MIN_QUIZ_COUNT, Math.round(value)),
+                  Math.max(MIN_QUIZ_COUNT, current),
                 ),
               )
             }}
           />
+
 
           <p className="stat-label text-sm">
             Minimum: {MIN_QUIZ_COUNT} questions · Maximum: {MAX_QUIZ_COUNT}{' '}
@@ -839,18 +938,32 @@ export default function ChatScreen({
     )
   }
 
+
   // Active conversation screen.
   return (
-    <div className="mx-auto flex h-[calc(100svh-8rem)] w-full max-w-4xl flex-col gap-3 px-4 py-4 sm:px-6">
-      <div className="chat-messages scroll-thin" aria-live="polite">
+    <div className="mx-auto flex h-[calc(100svh-8rem)] w-full min-w-0 max-w-4xl flex-col gap-3 px-4 py-4 sm:px-6">
+      <div
+        className="chat-messages scroll-thin min-w-0 min-h-0"
+        aria-live="polite"
+      >
         {msgs.map((message) => (
-          <div key={message.id} className="flex flex-col gap-2">
+          <div
+            key={message.id}
+            className="flex min-w-0 flex-col gap-2"
+          >
             <div
-              className={`bubble ${message.role === 'user' ? 'bubble-user' : 'bubble-assistant'
+              className={`bubble min-w-0 ${message.role === 'user'
+                ? 'bubble-user'
+                : 'bubble-assistant'
                 }`}
             >
-              {message.text}
+              {message.role === 'assistant' ? (
+                <MarkdownRenderer content={message.text} />
+              ) : (
+                message.text
+              )}
             </div>
+
 
             {message.openSummaries && (
               <div className="ml-2 mt-2">
@@ -862,6 +975,14 @@ export default function ChatScreen({
                   📝 Open Summary room
                 </button>
               </div>
+            )}
+
+            {message.openQuiz && (
+                         <div className="ml-2 mt-2">
+                             <button type="button" className="btn btn-primary btn-sm" onClick={onOpenQuiz}>
+                                🧠 {t('chat.openQuiz')}
+                              </button>
+                        </div>
             )}
 
             {message.quiz && (

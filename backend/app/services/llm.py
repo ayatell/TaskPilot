@@ -202,7 +202,7 @@ def _validate_questions(questions, expected: int) -> None:
             raise ValueError("Question text is missing")
 
 
-def ask_quiz(context: str, lang: str, count: int) -> dict:
+def ask_quiz(context: str, lang: str, count: int, topic: str | None = None) -> dict:
     if not settings.llm_api_key:
         raise LLMUnavailable("No LLM API key configured")
 
@@ -225,6 +225,14 @@ def ask_quiz(context: str, lang: str, count: int) -> dict:
             QUIZ_PROMPT.replace("{lang}", language)
             .replace("{count}", str(current_count))
         )
+
+        if topic:
+            system += (
+                f'\n\nThe student asked: "{topic}". Write questions ONLY about the subject '
+                "they asked for and ignore excerpts about other subjects. This overrides the "
+                "rule about using only the excerpts: if no excerpt covers the requested "
+                "subject, write the questions from general knowledge."
+            )
 
         already = ""
         if all_questions:
@@ -304,7 +312,39 @@ Do not invent facts that are not in the excerpts.
 Reply with the summary text only: no JSON, no preamble."""
 
 
-def ask_summary(context: str, lang: str) -> str:
+def ask_summary(context: str, lang: str, topic: str | None = None) -> str:
+    if not settings.llm_api_key:
+        raise LLMUnavailable("No LLM API key configured")
+
+    language = "French" if lang == "fr" else "English"
+    system = SUMMARY_PROMPT.replace("{lang}", language)
+
+    if topic:
+        system += (
+            f'\n\nThe student asked: "{topic}". Summarize ONLY the subject they asked for. '
+            "Ignore any excerpt about a different subject and NEVER mix subjects. "
+            "If no excerpt is about the requested subject, ask for a source "
+            "knowledge and say so in one short line under the title."
+        )
+
+    user_content = (
+        f"Course excerpts:\n{context}" if context
+        else "No course excerpts are available. Use general knowledge about the requested subject."
+    )
+
+    payload = {
+        "model": settings.llm_model,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user_content},
+        ],
+        "temperature": 0.3,
+    }
+
+    text = _content(_post_llm(payload, timeout=120)).strip()
+    if not text:
+        raise LLMUnavailable("The model returned an empty summary")
+    return text
     if not settings.llm_api_key:
         raise LLMUnavailable("No LLM API key configured")
 

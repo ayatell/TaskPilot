@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { Conversation } from '../types'
 
 type Props = {
@@ -7,6 +8,7 @@ type Props = {
     onCreate: () => void
     onDelete: (id: number) => void
     onRename: (id: number, title: string) => void
+    onCollapse?: () => void
 }
 
 export default function ConversationSidebar({
@@ -16,35 +18,50 @@ export default function ConversationSidebar({
     onCreate,
     onDelete,
     onRename,
+    onCollapse,
 }: Props) {
-    const handleDelete = (id: number, title: string) => {
-        const confirmed = window.confirm(
-            `Are you sure you want to delete "${title}"?\n\nThis will permanently delete this conversation and all its messages.`
-        )
+    const [editingId, setEditingId] = useState<number | null>(null)
+    const [draft, setDraft] = useState('')
 
-        if (confirmed) {
-            onDelete(id)
-        }
+    const startEdit = (c: Conversation) => {
+        setEditingId(c.id)
+        setDraft(c.title)
     }
 
-    const handleRename = (id: number, currentTitle: string) => {
-        const title = window.prompt(
-            'Enter a new conversation title:',
-            currentTitle
-        )
+    const commit = (c: Conversation) => {
+        const title = draft.trim()
+        setEditingId(null)
+        if (title && title !== c.title) onRename(c.id, title)
+    }
 
-        if (title?.trim() && title.trim() !== currentTitle) {
-            onRename(id, title.trim())
+    const handleDelete = (c: Conversation) => {
+        if (
+            window.confirm(
+                `Are you sure you want to delete "${c.title}"?\n\nThis will permanently delete this conversation and all its messages.`,
+            )
+        ) {
+            onDelete(c.id)
         }
     }
 
     return (
-        <aside className="conversation-sidebar">
-            <button
-                type="button"
-                className="btn btn-gradient w-full"
-                onClick={onCreate}
-            >
+        <aside className="conversation-sidebar min-w-0">
+            <div className="mb-3 flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold">Conversations</span>
+                {onCollapse && (
+                    <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={onCollapse}
+                        aria-label="Hide conversation sidebar"
+                        title="Hide conversation sidebar"
+                    >
+                        ◀
+                    </button>
+                )}
+            </div>
+
+            <button type="button" className="btn btn-gradient w-full" onClick={onCreate}>
                 + New conversation
             </button>
 
@@ -52,80 +69,51 @@ export default function ConversationSidebar({
                 Your conversations ({conversations.length})
             </h3>
 
-            <div className="mt-3 flex flex-col gap-2">
+            <div className="scroll-thin mt-3 flex max-h-[65svh] min-w-0 flex-col gap-2 overflow-y-auto">
                 {conversations.length === 0 ? (
-                    <p className="py-4 text-center text-sm text-slate-500">
+                    <p className="py-4 text-center text-sm opacity-60">
                         No conversations yet. Start a new one!
                     </p>
                 ) : (
-                    conversations.map((conversation) => (
-                        <div
-                            key={conversation.id}
-                            className={`conversation-item ${activeId === conversation.id ? 'active' : ''
-                                }`}
-                        >
+                    conversations.map((c) => (
+                        <div key={c.id} className={`conversation-item ${activeId === c.id ? 'active' : ''}`}>
+                            {editingId === c.id ? (
+                                <input
+                                    className="input min-w-0 flex-1"
+                                    value={draft}
+                                    maxLength={200}
+                                    autoFocus
+                                    onChange={(e) => setDraft(e.target.value)}
+                                    onBlur={() => commit(c)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') commit(c)
+                                        if (e.key === 'Escape') setEditingId(null)
+                                    }}
+                                />
+                            ) : (
+                                <button
+                                    type="button"
+                                    className="min-w-0 flex-1 text-left"
+                                    title="Double-click to rename"
+                                    onClick={() => onSelect(c.id)}
+                                    onDoubleClick={() => startEdit(c)}
+                                >
+                                    <span className="block truncate text-sm font-semibold">{c.title}</span>
+                                    <span className="text-xs opacity-60">
+                                        {new Date(c.updated_at).toLocaleDateString()}
+                                    </span>
+                                </button>
+                            )}
+
                             <button
                                 type="button"
-                                className="min-w-0 flex-1 text-left"
-                                onClick={() => onSelect(conversation.id)}
+                                className="btn btn-ghost btn-sm"
+                                aria-label={`Delete ${c.title}`}
+                                title="Delete conversation"
+                                onClick={() => handleDelete(c)}
                             >
-                                <span className="block truncate text-sm font-semibold">
-                                    {conversation.title}
-                                </span>
-
-                                <span className="text-xs text-slate-500">
-                                    {new Date(
-                                        conversation.updated_at
-                                    ).toLocaleDateString()}
-                                </span>
+                                🗑️
                             </button>
-
-                            <details className="relative">
-                                <summary
-                                    className="cursor-pointer list-none rounded-md px-2 py-1 hover:bg-slate-100"
-                                    aria-label={`Actions for ${conversation.title}`}
-                                    title="Conversation actions"
-                                >
-                                    ⋯
-                                </summary>
-
-                                <div className="absolute right-0 z-30 mt-2 w-48 rounded-lg border bg-white p-2 shadow-lg">
-                                    <button
-                                        type="button"
-                                        className="block w-full rounded-md p-2 text-left text-sm hover:bg-slate-100"
-                                        onClick={(event) => {
-                                            handleRename(
-                                                conversation.id,
-                                                conversation.title
-                                            )
-
-                                            const details = event.currentTarget.closest('details')
-                                            details?.removeAttribute('open')
-                                        }}
-                                    >
-                                        Rename
-                                    </button>
-
-                                    <div className="my-1 border-t" />
-
-                                    <button
-                                        type="button"
-                                        className="block w-full rounded-md p-2 text-left text-sm text-red-600 hover:bg-red-50"
-                                        onClick={(event) => {
-                                            const details = event.currentTarget.closest('details')
-                                            details?.removeAttribute('open')
-
-                                            handleDelete(
-                                                conversation.id,
-                                                conversation.title
-                                            )
-                                        }}
-                                    >
-                                        <span className="mr-2">🗑️</span>
-                                        Delete conversation
-                                    </button>
-                                </div>
-                            </details>
                         </div>
                     ))
                 )}

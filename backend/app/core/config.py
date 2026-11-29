@@ -1,8 +1,14 @@
+from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=(str(ENV_PATH), ".env"),
+        extra="ignore"
+    )
 
     database_url: str
     jwt_secret: str
@@ -13,6 +19,12 @@ class Settings(BaseSettings):
     llm_model: str = "openai/gpt-oss-120b"
     llm_api_key: str = ""
     cors_origins: str = "http://localhost:5173"
-
+    smtp_host: str = ""            # empty = print the code in the console (dev)
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    verify_code_minutes: int = 10
+    frontend_url: str = "http://localhost:5173"   # used to build the reset link
 
 settings = Settings()

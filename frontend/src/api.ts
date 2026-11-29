@@ -122,6 +122,16 @@ export const api = {
     return data
   },
 
+
+  forgotPassword: (email: string) =>
+    request<void>('/auth/forgot-password', { method: 'POST', body: json({ email }) }),
+
+  resetPassword: (token: string, newPassword: string) =>
+    request<void>('/auth/reset-password', {
+      method: 'POST',
+      body: json({ token, new_password: newPassword }),
+    }),
+
   // ---------- TASKS ----------
 
   tasks: () => request<Task[]>('/tasks'),
@@ -152,6 +162,8 @@ export const api = {
       method: 'DELETE',
     }),
 
+
+
   // ---------- PLANNING ----------
 
   plan: (availability: Record<string, number>) =>
@@ -159,6 +171,16 @@ export const api = {
       method: 'POST',
       body: json({ availability }),
     }),
+
+  getSavedPlan: () =>
+    request<Plan>('/planning/saved'),
+
+  savePlan: (plan: Plan) =>
+    request<Plan>('/planning/saved', {
+      method: 'PUT',
+      body: json(plan),
+    }),
+
 
   // ---------- CHAT ----------
 
@@ -220,17 +242,18 @@ export const api = {
 
   // ---------- DOCUMENTS ----------
 
-  documents: () => request<DocumentOut[]>('/documents'),
+ documents: (conversationId: number) =>
+  request<DocumentOut[]>(`/documents?conversation_id=${conversationId}`),
 
-  uploadDocument: (file: File) => {
-    const form = new FormData()
-    form.append('file', file)
+uploadDocument: (file: File, conversationId: number) => {
+  const form = new FormData()
+  form.append('file', file)
+  form.append('conversation_id', String(conversationId))
+  return request<DocumentOut>('/documents', { method: 'POST', body: form })
+},
 
-    return request<DocumentOut>('/documents', {
-      method: 'POST',
-      body: form,
-    })
-  },
+deleteDocument: (id: number) =>
+  request<void>(`/documents/${id}`, { method: 'DELETE' }),
 
   // ---------- LIBRARY ----------
 
@@ -250,25 +273,38 @@ export const api = {
   // ---------- QUIZZES ----------
 
   generateQuiz: (
-    count = 5,
-    opts: { documentIds?: number[]; fromTasks?: boolean } = {},
-  ) =>
-    request<QuizData>('/quiz/generate', {
-      method: 'POST',
-      body: json({
-        count,
-        document_ids: opts.documentIds ?? null,
-        from_tasks: opts.fromTasks ?? false,
-      }),
+  count = 5,
+  opts: { documentIds?: number[]; fromTasks?: boolean; topic?: string } = {},
+) =>
+  request<QuizData>('/quiz/generate', {
+    method: 'POST',
+    body: json({
+      count,
+      document_ids: opts.documentIds ?? null,
+      from_tasks: opts.fromTasks ?? false,
+      topic: opts.topic ?? null,
     }),
+  }),
 
   // ---------- SUMMARIES ----------
 
-  generateSummary: (documentIds?: number[]) =>
-    request<SummaryData>('/summaries/generate', {
+  generateSummary: (documentIds?: number[], topic?: string) =>
+  request<SummaryData>('/summaries/generate', {
+    method: 'POST',
+    body: json({ document_ids: documentIds ?? null, topic: topic ?? null }),
+  }),
+
+  verifyEmail: async (email: string, code: string) => {
+    const data = await request<{ access_token: string }>('/auth/verify-email', {
       method: 'POST',
-      body: json({ document_ids: documentIds ?? null }),
-    }),
+      body: json({ email, code }),
+    })
+    setToken(data.access_token) // proof of email ownership = logged in
+    return data
+  },
+
+  resendCode: (email: string) =>
+    request<void>('/auth/resend-code', { method: 'POST', body: json({ email }) }),
 }
 
 export const errorMessage = (e: unknown) =>

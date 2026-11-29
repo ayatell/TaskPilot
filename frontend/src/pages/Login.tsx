@@ -1,14 +1,17 @@
 import { useState, type FormEvent } from 'react'
-import { api, errorMessage } from '../api'
+import { api, ApiError, errorMessage } from '../api'
 import { useI18n } from '../i18n'
 import { useTheme } from '../theme'
+import VerifyEmail from '../components/VerifyEmail'
+
 
 type Props = {
     onSuccess: () => void
     onSwitch?: () => void
+    onForgot?: () => void
 }
 
-export default function Login({ onSuccess, onSwitch }: Props) {
+export default function Login({ onSuccess, onSwitch, onForgot }: Props) {
     const { t, lang, setLang } = useI18n()
     const { theme, toggle } = useTheme()
     const [mode, setMode] = useState<'login' | 'register'>('login')
@@ -16,21 +19,28 @@ export default function Login({ onSuccess, onSwitch }: Props) {
     const [password, setPassword] = useState('')
     const [error, setError] = useState('')
     const [busy, setBusy] = useState(false)
+    const [pending, setPending] = useState<string | null>(null)
 
     const submit = async (e: FormEvent) => {
         e.preventDefault()
         setBusy(true)
         setError('')
         try {
-            if (mode === 'register') await api.register(email.trim(), password, lang)
-            await api.login(email.trim(), password) // auto-login after registration
+            await api.login(email.trim(), password)
             onSuccess()
         } catch (err) {
-            setError(errorMessage(err))
+            if (err instanceof ApiError && err.status === 403 && err.message === 'EMAIL_NOT_VERIFIED') {
+                await api.resendCode(email.trim()).catch(() => { })   // new code, then the verify screen
+                setPending(email.trim().toLowerCase())
+            } else {
+                setError(errorMessage(err))
+            }
         } finally {
             setBusy(false)
         }
     }
+
+    if (pending) return <VerifyEmail email={pending} onSuccess={onSuccess} onBack={() => setPending(null)} />
 
     return (
         <div className="auth-wrap">
@@ -57,6 +67,11 @@ export default function Login({ onSuccess, onSwitch }: Props) {
                     <input id="password" className="input" type="password" required minLength={8} maxLength={72}
                         autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                         value={password} onChange={(e) => setPassword(e.target.value)} />
+                    {onForgot && (
+                <button type="button" className="btn btn-ghost btn-sm w-fit" onClick={onForgot}>
+                {t('auth.forgot')}
+                </button>
+                )}
                 </div>
 
                 {error && <div className="alert alert-error" role="alert">{error}</div>}
