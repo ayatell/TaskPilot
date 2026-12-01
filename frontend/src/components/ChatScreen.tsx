@@ -380,9 +380,12 @@ const startQuiz = async (userText?: string) => {
 
     stage = 'quiz generation'
     const quiz = await api.generateQuiz(questionCount, {
-      documentIds: docs.map((d) => d.id),
-      topic: userText,
-    })
+      documentIds: docs.length > 0 ? docs.map((d) => d.id)
+     : undefined,
+
+       topic: userText,
+       standalone: false,
+})
 
     stage = 'saving quiz to the Library'
     await api.saveItem('quiz', quiz.title.slice(0, 200), JSON.stringify(quiz))
@@ -996,6 +999,7 @@ const removeDoc = async (doc: DocumentOut) => {
               !message.ranking?.length &&
               !message.saved &&
               !message.openSummaries &&
+              !message.openQuiz &&
               !message.quiz &&
               message.text.length > 80 && (
                 <div className="row gap-2">

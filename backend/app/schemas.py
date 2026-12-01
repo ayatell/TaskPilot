@@ -148,23 +148,88 @@ class SavedItemOut(BaseModel):
     created_at: datetime
 
 
+
 class QuizRequest(BaseModel):
-    document_ids: list[int] | None = Field(default=None, max_length=50)
+    document_ids: list[int] | None = Field(
+        default=None,
+        max_length=50,
+    )
+
     count: int = Field(default=5, ge=3, le=50)
+
     from_tasks: bool = False
-    topic: str | None = Field(default=None, max_length=300)
+
+    topic: str | None = Field(
+        default=None,
+        max_length=300,
+    )
+
+    standalone: bool = False
+
+    @model_validator(mode="after")
+    def validate_source(self):
+        if self.standalone:
+            if not self.document_ids:
+                raise ValueError(
+                    "Select a PDF before generating a quiz."
+                )
+
+            if self.from_tasks:
+                raise ValueError(
+                    "Standalone quizzes cannot use tasks."
+                )
+
+        return self
 
 
 class QuizQuestion(BaseModel):
-    question: str = Field(min_length=1, max_length=500)
-    options: list[str] = Field(min_length=2, max_length=6)
-    answer: int = Field(ge=0)
-    explanation: str = Field(default="", max_length=1000)
+    model_config = ConfigDict(
+        str_strip_whitespace=True
+    )
+
+    question: str = Field(
+        min_length=1,
+        max_length=500,
+    )
+
+    options: list[str] = Field(
+        min_length=4,
+        max_length=4,
+    )
+
+    answer: int = Field(
+        strict=True,
+        ge=0,
+        le=3,
+    )
+
+    explanation: str = Field(
+        min_length=1,
+        max_length=1000,
+    )
 
     @model_validator(mode="after")
-    def answer_in_range(self):
+    def validate_question(self):
         if self.answer >= len(self.options):
-            raise ValueError("answer index out of range")
+            raise ValueError(
+                "Answer index out of range."
+            )
+
+        if any(not option.strip() for option in self.options):
+            raise ValueError(
+                "Answer options cannot be empty."
+            )
+
+        normalized_options = [
+            option.strip().casefold()
+            for option in self.options
+        ]
+
+        if len(set(normalized_options)) != len(self.options):
+            raise ValueError(
+                "Answer options must be distinct."
+            )
+
         return self
 
 
@@ -172,46 +237,65 @@ class QuizOut(BaseModel):
     title: str
     questions: list[QuizQuestion]
 
-ConversationTheme = Literal[
-    "default",
-    "blue",
-    "purple",
-    "green",
-    "pink"
-]
 
+
+
+
+# ---------- Conversations ----------
 
 class ConversationCreate(BaseModel):
     title: str = Field(
         default="New conversation",
         min_length=1,
-        max_length=200
+        max_length=200,
     )
 
-    theme: ConversationTheme = "default"
+
+
+
+
+
 
 
 class ConversationUpdate(BaseModel):
     title: str | None = Field(
         default=None,
         min_length=1,
-        max_length=200
+        max_length=200,
     )
 
-    theme: ConversationTheme | None = None
+
+
+
+
+
 
 
 class ConversationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-
+    
     id: int
     title: str
-    theme: str
+    
     created_at: datetime
     updated_at: datetime
 
+
+
+
+
+
+
+
+
 class ConversationRename(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+    title: str = Field(
+        min_length=1,
+        max_length=200,
+    )
+
+
+
 
 class MessageOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)

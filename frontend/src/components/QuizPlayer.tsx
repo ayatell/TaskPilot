@@ -197,22 +197,60 @@ export default function QuizPlayer({ questions }: Props) {
         })}
       </div>
 
-      {answered && (
-        <div
-          className={`alert ${correct ? 'alert-success' : 'alert-error'}`}
-          role="status"
-        >
-          <div>
-            <strong>
-              {correct ? t('quiz.correct') : t('quiz.wrong')}
-            </strong>
+     
+{answered && (
+  <div
+    className={`alert ${
+      correct ? 'alert-success' : 'alert-error'
+    }`}
+    role="status"
+  >
+    <div className="stack gap-2 w-full">
 
-            {currentQuestion.explanation && (
-              <p>{currentQuestion.explanation}</p>
+      <strong>
+        {correct
+          ? `✓ ${t('quiz.correct')}`
+          : `✗ ${t('quiz.wrong')}`}
+      </strong>
+
+      {!correct && (
+        <div className="rounded-lg border p-3">
+
+          <p className="text-xs font-semibold uppercase opacity-70">
+            {t('quiz.goodAnswer')}
+          </p>
+
+          <p className="mt-1 font-semibold">
+            {String.fromCharCode(
+              65 + currentQuestion.answer,
             )}
-          </div>
+            {'. '}
+            {currentQuestion.options[
+              currentQuestion.answer
+            ]}
+          </p>
+
         </div>
       )}
+
+      {currentQuestion.explanation && (
+        <div className="stack gap-1">
+
+          <p className="text-sm font-semibold">
+            Explanation
+          </p>
+
+          <p className="text-sm leading-relaxed">
+            {currentQuestion.explanation}
+          </p>
+
+        </div>
+      )}
+
+    </div>
+  </div>
+)}
+
 
       {answered && (
         <button
