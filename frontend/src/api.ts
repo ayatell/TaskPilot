@@ -242,14 +242,26 @@ export const api = {
 
   // ---------- DOCUMENTS ----------
 
- documents: (conversationId: number) =>
-  request<DocumentOut[]>(`/documents?conversation_id=${conversationId}`),
+ documents: (conversationId?: number) =>
+  request<DocumentOut[]>(
+    conversationId === undefined
+      ? '/documents?standalone=true'
+      : `/documents?conversation_id=${conversationId}`,
+  ),
 
-uploadDocument: (file: File, conversationId: number) => {
+uploadDocument: (file: File, conversationId?: number) => {
   const form = new FormData()
+
   form.append('file', file)
-  form.append('conversation_id', String(conversationId))
-  return request<DocumentOut>('/documents', { method: 'POST', body: form })
+
+  if (conversationId !== undefined) {
+    form.append('conversation_id', String(conversationId))
+  }
+
+  return request<DocumentOut>('/documents', {
+    method: 'POST',
+    body: form,
+  })
 },
 
 deleteDocument: (id: number) =>
@@ -271,10 +283,14 @@ deleteDocument: (id: number) =>
     }),
 
   // ---------- QUIZZES ----------
-
-  generateQuiz: (
+generateQuiz: (
   count = 5,
-  opts: { documentIds?: number[]; fromTasks?: boolean; topic?: string } = {},
+  opts: {
+    documentIds?: number[]
+    fromTasks?: boolean
+    topic?: string
+    standalone?: boolean
+  } = {},
 ) =>
   request<QuizData>('/quiz/generate', {
     method: 'POST',
@@ -283,6 +299,7 @@ deleteDocument: (id: number) =>
       document_ids: opts.documentIds ?? null,
       from_tasks: opts.fromTasks ?? false,
       topic: opts.topic ?? null,
+      standalone: opts.standalone ?? false,
     }),
   }),
 

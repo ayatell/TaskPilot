@@ -41,7 +41,6 @@ export type ChatResponse = {
   ranking: RankedTask[] | null
 }
 
-export type DocumentOut = { id: number; conversation_id: number | null; filename: string; created_at: string }
 
 export type SavedItem = {
   id: number
@@ -59,12 +58,7 @@ export type QuizQuestion = {
 }
 export type QuizData = { title: string; questions: QuizQuestion[] }
 
-export type ConversationTheme =
-  | 'default'
-  | 'blue'
-  | 'purple'
-  | 'green'
-  | 'pink'
+
 
 export type Conversation = {
   id: number
@@ -84,7 +78,7 @@ export type ConversationMessage = {
   created_at: string
 }
 
-export type ConversationOut = { id: number; title: string; created_at: string }
+export type ConversationOut = Conversation
 export type MessageOut = {
   id: number
   role: 'user' | 'assistant'
@@ -98,3 +92,9 @@ export type MessageOut = {
 }
 
 export type SummaryData = { title: string; content: string }
+
+export type DocumentOut = {
+  id: number
+  conversation_id: number | null
+  filename: string
+  created_at: string }

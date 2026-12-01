@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.db.session import get_db
 from app.models import Conversation, Message, User
+
 from app.schemas import (
     ConversationCreate,
     ConversationUpdate,
@@ -14,11 +15,14 @@ from app.schemas import (
     MessageCreate,
 )
 
+
 router = APIRouter(
     prefix="/conversations",
-    tags=["conversations"]
+    tags=["conversations"],
 )
 
+
+# ---------- Create conversation ----------
 
 @router.post("", response_model=ConversationOut, status_code=201)
 def create_conversation(
@@ -29,7 +33,6 @@ def create_conversation(
     conversation = Conversation(
         user_id=user.id,
         title=data.title,
-        theme=data.theme,
     )
 
     db.add(conversation)
@@ -38,6 +41,8 @@ def create_conversation(
 
     return conversation
 
+
+# ---------- List conversations ----------
 
 @router.get("", response_model=list[ConversationOut])
 def list_conversations(
@@ -50,6 +55,8 @@ def list_conversations(
         .order_by(Conversation.updated_at.desc())
     ).all()
 
+
+# ---------- Get conversation ----------
 
 @router.get("/{conversation_id}", response_model=ConversationOut)
 def get_conversation(
@@ -70,9 +77,11 @@ def get_conversation(
     return conversation
 
 
+# ---------- Get conversation messages ----------
+
 @router.get(
     "/{conversation_id}/messages",
-    response_model=list[MessageOut]
+    response_model=list[MessageOut],
 )
 def get_messages(
     conversation_id: int,
@@ -92,11 +101,19 @@ def get_messages(
     return db.scalars(
         select(Message)
         .where(Message.conversation_id == conversation_id)
-        .order_by(Message.created_at.asc(), Message.id.asc())
+        .order_by(
+            Message.created_at.asc(),
+            Message.id.asc(),
+        )
     ).all()
 
 
-@router.patch("/{conversation_id}", response_model=ConversationOut)
+# ---------- Update conversation ----------
+
+@router.patch(
+    "/{conversation_id}",
+    response_model=ConversationOut,
+)
 def update_conversation(
     conversation_id: int,
     data: ConversationUpdate,
@@ -125,6 +142,8 @@ def update_conversation(
     return conversation
 
 
+# ---------- Delete conversation ----------
+
 @router.delete("/{conversation_id}", status_code=204)
 def delete_conversation(
     conversation_id: int,
@@ -146,6 +165,8 @@ def delete_conversation(
 
     return Response(status_code=204)
 
+
+# ---------- Create conversation message ----------
 
 @router.post(
     "/{conversation_id}/messages",
