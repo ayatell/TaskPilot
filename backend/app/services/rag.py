@@ -32,7 +32,7 @@ class DocumentLimitError(Exception):
     """Maximum number of documents reached."""
 
 
-# ---------- Embeddings ----------
+
 
 # ---------- Embeddings ----------
 
@@ -52,7 +52,7 @@ def embed(texts: list[str]) -> list[list[float]]:
     import numpy as np
 
     vectors = []
-    for v in _get_model().embed(texts, batch_size=16):
+    for v in _get_model().embed(texts, batch_size=4):
         v = np.asarray(v, dtype=np.float32)
         norm = np.linalg.norm(v)
         vectors.append((v / norm if norm else v).tolist())
