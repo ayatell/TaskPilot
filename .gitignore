@@ -69,3 +69,9 @@ pnpm-debug.log*
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+stmp_debug.py
+backend/tests/test_email.py
+backend/tests/test_isolation.py
+backend/tests/test_planner.py
+backend/tests/test_skills.py
