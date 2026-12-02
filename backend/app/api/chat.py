@@ -57,7 +57,7 @@ def chat(
             conv = Conversation(
                 user_id=user.id,
                 title=title,
-                theme="default",
+                
             )
 
             db.add(conv)
