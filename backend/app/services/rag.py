@@ -6,13 +6,14 @@ from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, defer
+from app.core.config import settings
 
 from app.models import Chunk, Document
 
 
 logger = logging.getLogger(__name__)
 
-MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+
 
 CHUNK_SIZE = 700
 CHUNK_OVERLAP = 100
@@ -21,7 +22,11 @@ MAX_DOCUMENTS = 10
 MAX_STANDALONE_DOCUMENTS = 10
 MAX_CHUNKS = 400
 
-_model = None
+EMBED_MODEL = "gemini-embedding-001"
+EMBED_DIM = 768        # reduced size: lighter in the database
+EMBED_BATCH = 100      # texts per API call
+
+_client = None
 
 
 class DocumentReadError(Exception):
@@ -36,28 +41,60 @@ class DocumentLimitError(Exception):
 
 # ---------- Embeddings ----------
 
-def _get_model():
-    global _model
+# ---------- Embeddings (Gemini API, no local model) ----------
 
-    if _model is None:
-        # ONNX runtime, no torch: fits in Render's 512 MB free instance
-        from fastembed import TextEmbedding
+def _get_client():
+    global _client
 
-        _model = TextEmbedding(model_name=MODEL_NAME, threads=1)
+    if _client is None:
+        from google import genai
 
-    return _model
+        if not settings.gemini_api_key:
+            raise RuntimeError("GEMINI_API_KEY is not set")
+
+        _client = genai.Client(api_key=settings.gemini_api_key)
+
+    return _client
 
 
-def embed(texts: list[str]) -> list[list[float]]:
-    import numpy as np
+def embed(texts: list[str], task: str = "RETRIEVAL_DOCUMENT") -> list[list[float]]:
+    import math
+    import time
+
+    from google.genai import types
+
+    client = _get_client()
+    config = types.EmbedContentConfig(
+        task_type=task,
+        output_dimensionality=EMBED_DIM,
+    )
 
     vectors = []
-    for v in _get_model().embed(texts, batch_size=4):
-        v = np.asarray(v, dtype=np.float32)
-        norm = np.linalg.norm(v)
-        vectors.append((v / norm if norm else v).tolist())
+    for i in range(0, len(texts), EMBED_BATCH):
+        batch = texts[i:i + EMBED_BATCH]
+
+        for attempt in range(4):
+            try:
+                result = client.models.embed_content(
+                    model=EMBED_MODEL,
+                    contents=batch,
+                    config=config,
+                )
+                break
+            except Exception as e:
+                # free tier rate limit: wait and retry
+                if attempt == 3 or "429" not in str(e):
+                    raise
+                logger.warning("Gemini rate limit, retrying in %ss", 15 * (attempt + 1))
+                time.sleep(15 * (attempt + 1))
+
+        for emb in result.embeddings:
+            # reduced-size vectors are not normalized: normalize for cosine similarity
+            norm = math.sqrt(sum(x * x for x in emb.values)) or 1.0
+            vectors.append([x / norm for x in emb.values])
 
     return vectors
+
 
 # ---------- Text extraction ----------
 
@@ -262,7 +299,13 @@ def retrieve(
     if not chunks:
         return ""
 
-    q = embed([query])[0]
+        q = embed([query], task="RETRIEVAL_QUERY")[0]
+
+    # ignore chunks indexed with the old local model (different size)
+    chunks = [c for c in chunks if c.embedding and len(c.embedding) == len(q)]
+
+    if not chunks:
+        return ""
 
     scored = sorted(
         chunks,

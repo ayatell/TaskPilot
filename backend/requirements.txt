@@ -13,4 +13,4 @@ pypdf>=4.1.0
 pytest>=8.1.1
 email-validator>=2.1.0
 disposable-email-domains>=0.0.100
-fastembed>=0.5
+google-genai>=1.0
