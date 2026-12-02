@@ -86,26 +86,89 @@ def _deliver(msg: EmailMessage) -> None:
         logger.exception("Could not send email to %s", msg["To"])
 
 
-def _message(to: str, subject: str, body: str) -> EmailMessage:
+def _message(to: str, subject: str, body: str, html: str | None = None) -> EmailMessage:
     msg = EmailMessage()
     msg["From"] = settings.smtp_from or settings.smtp_user
     msg["To"] = to
     msg["Subject"] = subject
     msg.set_content(body)
+    if html:
+        msg.add_alternative(html, subtype="html")
     return msg
 
 
-def send_code_email(to: str, code: str, lang: str) -> None:
-    fr = lang == "fr"
-    m = settings.verify_code_minutes
-    _deliver(_message(
-        to,
-        "TaskPilot : ton code de vérification" if fr else "TaskPilot: your verification code",
-        f"Ton code est : {code}\nIl expire dans {m} minutes.\nSi ce n'est pas toi, ignore ce message."
-        if fr else
-        f"Your code is: {code}\nIt expires in {m} minutes.\nIf this wasn't you, ignore this message.",
-    ))
+def _code_html(title: str, intro: str, code: str, outro: str, footer: str) -> str:
+    return f"""\
+<div style="background:#f5f8ff;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;">
+  <div style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:16px;
+              padding:32px;border:1px solid #d6e0f5;">
+    <div style="font-size:22px;font-weight:800;color:#2563eb;">🧭 TaskPilot</div>
+    <h1 style="font-size:20px;color:#0f172a;margin:24px 0 8px;">{title}</h1>
+    <p style="color:#475569;font-size:15px;line-height:1.6;margin:0 0 24px;">{intro}</p>
+    <div style="text-align:center;margin:24px 0;">
+      <span style="display:inline-block;background:#eef3ff;color:#2563eb;font-size:34px;
+                   font-weight:800;letter-spacing:10px;padding:14px 24px;border-radius:12px;">
+        {code}
+      </span>
+    </div>
+    <p style="color:#475569;font-size:15px;line-height:1.6;margin:0 0 24px;">{outro}</p>
+    <hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0;">
+    <p style="color:#94a3b8;font-size:12px;line-height:1.5;margin:0;">{footer}</p>
+  </div>
+</div>"""
 
+
+def send_code_email(to: str, code: str, lang: str) -> None:
+    m = settings.verify_code_minutes
+    if lang == "fr":
+        subject = "Bienvenue sur TaskPilot 🧭 Voici ton code"
+        body = (
+            "Bienvenue sur TaskPilot ! 🎉\n\n"
+            "On est ravis de t'avoir à bord. Ton assistant d'étude est prêt à "
+            "t'aider à organiser tes révisions sans stress.\n\n"
+            f"Ton code de vérification : {code}\n\n"
+            f"Il est valable {m} minutes. Entre-le dans l'application pour "
+            "activer ton compte.\n\n"
+            "Bonne révision et à très vite,\n"
+            "L'équipe TaskPilot\n\n"
+            "Si tu n'es pas à l'origine de cette inscription, ignore simplement ce message."
+        )
+        html = _code_html(
+            "Bienvenue à bord ! 🎉",
+            "On est ravis de t'accueillir. Ton assistant d'étude est prêt à t'aider "
+            "à organiser tes révisions sans stress. Il ne manque qu'une étape : "
+            "entre ce code dans l'application.",
+            code,
+            f"Ce code est valable <strong>{m} minutes</strong>.<br><br>"
+            "Bonne révision et à très vite,<br>L'équipe TaskPilot 💙",
+            "Si tu n'es pas à l'origine de cette inscription, ignore simplement ce message.",
+        )
+    else:
+        subject = "Welcome to TaskPilot 🧭 Here's your code"
+        body = (
+            "Welcome to TaskPilot! 🎉\n\n"
+            "We're so happy to have you on board. Your study assistant is ready "
+            "to help you plan your revision without the stress.\n\n"
+            f"Your verification code: {code}\n\n"
+            f"It's valid for {m} minutes. Enter it in the app to activate your account.\n\n"
+            "Happy studying, and see you soon,\n"
+            "The TaskPilot team\n\n"
+            "If you didn't sign up, you can safely ignore this message."
+        )
+        html = _code_html(
+            "Welcome aboard! 🎉",
+            "We're so happy to have you here. Your study assistant is ready to help "
+            "you plan your revision without the stress. Just one more step: enter "
+            "this code in the app.",
+            code,
+            f"This code is valid for <strong>{m} minutes</strong>.<br><br>"
+            "Happy studying, and see you soon,<br>The TaskPilot team 💙",
+            "If you didn't sign up, you can safely ignore this message.",
+        )
+    _deliver(_message(to, subject, body, html))
+
+
+   
 
 def send_reset_email(to: str, link: str, lang: str) -> None:
     fr = lang == "fr"
