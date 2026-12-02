@@ -70,8 +70,8 @@ pnpm-debug.log*
 ehthumbs.db
 Thumbs.db
 
-
 backend/stmp_debug.py
+stmp_debug.py
 backend/tests/test_email.py
 backend/tests/test_isolation.py
 backend/tests/test_planner.py
