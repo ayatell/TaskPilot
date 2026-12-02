@@ -299,7 +299,7 @@ def retrieve(
     if not chunks:
         return ""
 
-        q = embed([query], task="RETRIEVAL_QUERY")[0]
+    q = embed([query], task="RETRIEVAL_QUERY")[0]
 
     # ignore chunks indexed with the old local model (different size)
     chunks = [c for c in chunks if c.embedding and len(c.embedding) == len(q)]
