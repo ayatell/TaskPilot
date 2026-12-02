@@ -1,5 +1,6 @@
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch
+sentence-transformers
 fastapi>=0.110.0
 uvicorn[standard]>=0.28.0
 sqlalchemy>=2.0.28
@@ -15,4 +16,4 @@ pypdf>=4.1.0
 pytest>=8.1.1
 email-validator>=2.1.0
 disposable-email-domains>=0.0.100
-sentence-transformers
+fastembed>=0.5

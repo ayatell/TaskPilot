@@ -12,7 +12,7 @@ from app.models import Chunk, Document
 
 logger = logging.getLogger(__name__)
 
-MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"
+MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
 CHUNK_SIZE = 700
 CHUNK_OVERLAP = 100
@@ -34,26 +34,30 @@ class DocumentLimitError(Exception):
 
 # ---------- Embeddings ----------
 
+# ---------- Embeddings ----------
+
 def _get_model():
     global _model
 
     if _model is None:
-        from sentence_transformers import SentenceTransformer
+        # ONNX runtime, no torch: fits in Render's 512 MB free instance
+        from fastembed import TextEmbedding
 
-        _model = SentenceTransformer(MODEL_NAME)
+        _model = TextEmbedding(model_name=MODEL_NAME, threads=1)
 
     return _model
 
 
 def embed(texts: list[str]) -> list[list[float]]:
-    vectors = _get_model().encode(
-        texts,
-        normalize_embeddings=True,
-        batch_size=32,
-    )
+    import numpy as np
 
-    return [v.tolist() for v in vectors]
+    vectors = []
+    for v in _get_model().embed(texts, batch_size=16):
+        v = np.asarray(v, dtype=np.float32)
+        norm = np.linalg.norm(v)
+        vectors.append((v / norm if norm else v).tolist())
 
+    return vectors
 
 # ---------- Text extraction ----------
 
