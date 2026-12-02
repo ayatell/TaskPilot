@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = ""
+    brevo_api_key: str = ""        # if set, emails go through Brevo's HTTPS API (works on Render free)
     verify_code_minutes: int = 10
     frontend_url: str = "http://localhost:5173"   # used to build the reset link
 

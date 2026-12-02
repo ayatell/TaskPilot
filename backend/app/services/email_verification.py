@@ -5,6 +5,9 @@ import secrets
 import smtplib
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
+from email.utils import parseaddr
+
+import httpx
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -69,9 +72,41 @@ def check_code(db: Session, user: User, code: str) -> None:
 
 def _deliver(msg: EmailMessage) -> None:
     """Never raises (runs in a background task)."""
-    if not settings.smtp_host:                       # dev fallback: print in the console
-        print(f"\n[EMAIL to {msg['To']}] {msg['Subject']}\n{msg.get_content()}\n")
+    text_part = msg.get_body(preferencelist=("plain",))
+    html_part = msg.get_body(preferencelist=("html",))
+    text = text_part.get_content() if text_part else ""
+    html = html_part.get_content() if html_part else None
+
+    # 1) Brevo HTTPS API (port 443, not blocked on Render free)
+    if settings.brevo_api_key:
+        name, address = parseaddr(msg["From"])
+        payload = {
+            "sender": {"name": name or "TaskPilot", "email": address},
+            "to": [{"email": msg["To"]}],
+            "subject": msg["Subject"],
+            "textContent": text,
+        }
+        if html:
+            payload["htmlContent"] = html
+        try:
+            resp = httpx.post(
+                "https://api.brevo.com/v3/smtp/email",
+                headers={"api-key": settings.brevo_api_key, "accept": "application/json"},
+                json=payload,
+                timeout=15,
+            )
+            if resp.status_code >= 400:
+                logger.error("Brevo error %s for %s: %s", resp.status_code, msg["To"], resp.text)
+        except Exception:
+            logger.exception("Could not send email to %s", msg["To"])
         return
+
+    # 2) Dev fallback: print in the console
+    if not settings.smtp_host:
+        print(f"\n[EMAIL to {msg['To']}] {msg['Subject']}\n{text}\n")
+        return
+
+    # 3) Classic SMTP (local dev)
     try:
         if settings.smtp_port == 465:
             server = smtplib.SMTP_SSL(settings.smtp_host, 465, timeout=15)
@@ -85,7 +120,7 @@ def _deliver(msg: EmailMessage) -> None:
     except Exception:
         logger.exception("Could not send email to %s", msg["To"])
 
-
+        
 def _message(to: str, subject: str, body: str, html: str | None = None) -> EmailMessage:
     msg = EmailMessage()
     msg["From"] = settings.smtp_from or settings.smtp_user
